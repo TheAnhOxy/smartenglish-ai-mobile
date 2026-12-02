@@ -262,6 +262,13 @@ export interface WritingError {
   explanation_vi: string;
   severity: 'minor' | 'major';
   is_accepted: boolean;
+  /** Mã lỗi chuẩn ERRANT do thuật toán căn chỉnh gán, vd. R:VERB:TENSE. */
+  error_code?: string;
+  /** Nhãn tiếng Việt của mã lỗi, vd. "Dùng sai thì của động từ". */
+  category_vi?: string;
+  /** Nguồn phát hiện: cả luật và AI, chỉ AI, chỉ luật (LanguageTool). */
+  source?: 'both' | 'llm' | 'rule';
+  confidence?: number;
 }
 
 export interface WritingAnalysis {

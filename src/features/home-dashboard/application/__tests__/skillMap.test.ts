@@ -100,4 +100,14 @@ describe('chi tiết một kỹ năng', () => {
     expect(ins.strengths).toEqual(['Câu đơn tốt']);
     expect(ins.advice).toEqual(['Viết đoạn ngắn']);
   });
+
+  it('dùng mức EWMA và xu hướng hồi quy của backend khi có', () => {
+    const listening = { ...sk('LISTENING', 6, 60), ewma_score: 72.4, trend_direction: 'down' as const };
+    const p = buildSkillMap([listening], undefined)[0];
+    expect(p.score).toBe(72);
+    expect(p.trend).toBe('down');
+    // Phát âm gộp 2 nguồn: lấy EWMA từng nguồn, trọng số theo số buổi
+    const pron = buildSkillMap([{ ...sk('SPEAKING', 3, 50), ewma_score: 80 }, sk('ROLEPLAY', 1, 40)], undefined)[1];
+    expect(pron.score).toBe(Math.round((80 * 3 + 40) / 4));
+  });
 });

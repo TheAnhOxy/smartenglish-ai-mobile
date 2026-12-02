@@ -160,6 +160,15 @@ export interface PronunciationAssessmentData {
   improvementTips: string[];
   audioUrl?: string;
   transcribedText?: string;
+  /** Tỉ lệ lỗi từ / âm vị (0–1) tính bằng thuật toán căn chỉnh. */
+  wer?: number | null;
+  per?: number | null;
+  /** Căn chỉnh từng từ mẫu với từ nghe được. Đọc bằng parseWordAlignment. */
+  wordAlignment?: unknown;
+  /** Số đo trôi chảy từ tín hiệu âm thanh (tốc độ nói, ngắt nghỉ). */
+  audioAnalysis?: Record<string, unknown> | null;
+  /** Các bước xử lý + công thức. Đọc bằng speakingMethodView. */
+  method?: Record<string, unknown>;
 }
 
 /**
@@ -295,6 +304,11 @@ export const evaluatePronunciationApi = async (params: {
         improvementTips: Array.isArray(data.improvementTips) ? data.improvementTips : [],
         audioUrl: data.audioUrl,
         transcribedText: data.transcribedText,
+        wer: typeof data.wer === 'number' ? data.wer : null,
+        per: typeof data.per === 'number' ? data.per : null,
+        wordAlignment: data.wordAlignment ?? [],
+        audioAnalysis: data.audioAnalysis && typeof data.audioAnalysis === 'object' ? data.audioAnalysis : null,
+        method: data.method && typeof data.method === 'object' ? data.method : undefined,
       };
     }
   }

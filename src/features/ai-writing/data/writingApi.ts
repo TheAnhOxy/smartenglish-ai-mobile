@@ -20,6 +20,14 @@ export interface WritingResult {
   improvements_vi?: string[];
   quota_used: number | null;
   quota_limit: number | null;
+  /** Mã phiên chấm (lưu lỗi theo mã này ở backend). */
+  analysis_id?: string;
+  /** Bản sửa tối thiểu (chỉ sửa lỗi, giữ nguyên ý và câu chữ đúng). */
+  corrected_text?: string;
+  /** Đặc trưng đo bằng thuật toán: số từ, MTLD, từ nối, hồ sơ từ vựng... */
+  features?: Record<string, unknown>;
+  /** Các bước xử lý, độ ổn định khi chấm, lý do điểm bị giới hạn. Đọc bằng writingMethodView. */
+  method?: Record<string, unknown>;
 }
 
 /** POST /api/v1/ai-practice/writing/analyze — Gemini chấm bài, trả lỗi kèm vị trí ký tự trong bài gốc. */

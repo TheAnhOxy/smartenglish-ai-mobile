@@ -1218,6 +1218,7 @@ export const AnalyticsScreen = ({ showBack = false }: { showBack?: boolean }) =>
           items={recentFeedback.data}
           loading={recentFeedback.isLoading}
           vocab={progressData ?? undefined}
+          topErrors={feedbackOverview.data?.topErrors}
           onClose={() => setSelectedSkill(null)}
         />
       ) : null}

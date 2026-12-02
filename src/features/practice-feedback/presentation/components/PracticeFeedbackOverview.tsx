@@ -9,6 +9,10 @@ import { ProgressBar } from '@/src/components/ds';
 import { ds, dsFont, dsRadius, dsShadow, dsSize } from '@/src/theme/ds';
 import { useFeedbackOverview } from '../../application/usePracticeFeedback';
 import type { FeedbackItem } from '../../data/practiceFeedbackApi';
+import { AiMethodCard } from '@/src/features/ai-insight/presentation/AiMethodCard';
+import { CONFIDENCE_TEXT, learnerModelMethodView, trendText } from '@/src/features/ai-insight/data/aiMethod';
+
+const ABILITY_SKILL_LABEL: Record<string, string> = { LISTENING: 'Nghe hiểu', READING: 'Đọc hiểu' };
 
 const scoreColor = (score: number | null | undefined) =>
   score == null ? ds.faint : score >= 80 ? ds.green : score >= 60 ? ds.amberDeep : ds.red;
@@ -60,6 +64,10 @@ export const PracticeFeedbackOverview: React.FC = () => {
   const router = useRouter();
   const { data, isLoading, isError, refetch } = useFeedbackOverview();
 
+  const abilitySkills = Object.entries(data?.abilities ?? {})
+    .map(([skill, rows]) => [skill, rows.filter((r) => r.subskill !== 'ALL')] as const)
+    .filter(([, rows]) => rows.length > 0);
+
   if (isLoading) {
     return (
       <View style={s.card}>
@@ -106,6 +114,13 @@ export const PracticeFeedbackOverview: React.FC = () => {
             <Text style={s.coachKicker}>Tổng quan từ {data.totalSessions} buổi luyện</Text>
           </View>
           <Text style={s.coachSummary}>{data.coach.summary_vi}</Text>
+          {data.coach.method ? (
+            <Text style={s.coachSource}>
+              {data.coach.method.kind === 'agent'
+                ? 'AI đã tra số liệu thật và được kiểm chứng từng con số'
+                : 'Tổng hợp trực tiếp từ số liệu thống kê'}
+            </Text>
+          ) : null}
           {data.coach.focus_vi.length > 0 ? (
             <View style={s.coachBlock}>
               <View style={s.coachRow}>
@@ -137,21 +152,85 @@ export const PracticeFeedbackOverview: React.FC = () => {
 
       <View style={s.card}>
         <Text style={s.title}>Điểm theo kỹ năng</Text>
-        <Text style={s.sub}>Trung bình điểm AI chấm qua các buổi luyện</Text>
+        <Text style={s.sub}>Mức hiện tại ưu tiên các buổi gần đây · ± là khoảng tin cậy 95%</Text>
         <View style={{ gap: 14, marginTop: 12 }}>
-          {data.skills.map((sk) => (
-            <View key={sk.skill} style={{ gap: 6 }}>
-              <View style={s.skillRow}>
-                <Text style={s.skillLabel}>{sk.label}</Text>
-                <Text style={s.skillMeta}>{sk.sessions} buổi</Text>
-                <Text style={[s.skillScore, { color: scoreColor(sk.average_score) }]}>{sk.average_score ?? '—'}</Text>
+          {data.skills.map((sk) => {
+            const level = sk.ewma_score != null ? Math.round(sk.ewma_score) : sk.average_score;
+            const trend = trendText(sk.trend_direction, sk.slope_per_week);
+            const meta = [
+              `${sk.sessions} buổi`,
+              trend,
+              sk.confidence ? CONFIDENCE_TEXT[sk.confidence] : null,
+            ].filter(Boolean);
+            return (
+              <View key={sk.skill} style={{ gap: 6 }}>
+                <View style={s.skillRow}>
+                  <Text style={s.skillLabel}>{sk.label}</Text>
+                  <Text style={[s.skillScore, { color: scoreColor(level) }]}>
+                    {level ?? '—'}
+                    {sk.ci95 != null ? <Text style={s.skillCi}> ±{Math.round(sk.ci95)}</Text> : null}
+                  </Text>
+                </View>
+                <ProgressBar value={(level ?? 0) / 100} color={scoreColor(level)} height={8} />
+                <Text style={s.skillMeta}>{meta.join(' · ')}</Text>
+                {sk.latest_advice_vi[0] ? <Text style={s.skillAdvice}>{sk.latest_advice_vi[0]}</Text> : null}
               </View>
-              <ProgressBar value={(sk.average_score ?? 0) / 100} color={scoreColor(sk.average_score)} height={8} />
-              {sk.latest_advice_vi[0] ? <Text style={s.skillAdvice}>{sk.latest_advice_vi[0]}</Text> : null}
+            );
+          })}
+        </View>
+      </View>
+
+      {data.topErrors && data.topErrors.length > 0 ? (
+        <View style={s.card}>
+          <Text style={s.title}>Lỗi lặp lại nhiều nhất</Text>
+          <Text style={s.sub}>Đếm theo mã lỗi chuẩn trong 90 ngày gần đây</Text>
+          <View style={{ gap: 10, marginTop: 12 }}>
+            {data.topErrors.map((e) => (
+              <View key={`${e.skill}-${e.code}`} style={s.errRow}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.skillLabel}>{e.label_vi}</Text>
+                  {e.example.original ? (
+                    <Text style={s.skillMeta}>
+                      Ví dụ: {e.example.original}
+                      {e.example.suggestion ? ` → ${e.example.suggestion}` : ''}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text style={s.errCount}>{e.count} lần</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {abilitySkills.length > 0 ? (
+        <View style={s.card}>
+          <Text style={s.title}>Năng lực kỹ năng con</Text>
+          <Text style={s.sub}>Ước lượng theo mô hình Rasch, có tính độ khó từng câu</Text>
+          {abilitySkills.map(([skill, rows]) => (
+            <View key={skill} style={{ gap: 10, marginTop: 12 }}>
+              <Text style={s.skillLabel}>{ABILITY_SKILL_LABEL[skill] ?? skill}</Text>
+              {rows.map((r) => (
+                <View key={r.subskill} style={{ gap: 4 }}>
+                  <View style={s.skillRow}>
+                    <Text style={s.abilityLabel}>{r.label_vi}</Text>
+                    <Text style={s.skillMeta}>
+                      {r.cefr} · {r.attempts} câu
+                    </Text>
+                    <Text style={[s.abilityScore, { color: scoreColor(r.ability) }]}>{r.ability}</Text>
+                  </View>
+                  <ProgressBar value={r.ability / 100} color={scoreColor(r.ability)} height={6} />
+                </View>
+              ))}
             </View>
           ))}
         </View>
-      </View>
+      ) : null}
+
+      <AiMethodCard
+        view={learnerModelMethodView(data.method, data.coach?.method?.kind, data.coach?.method?.tools_called)}
+        title="Vì sao có những con số này?"
+      />
 
       {data.recent.length > 0 ? (
         <View style={s.card}>
@@ -197,6 +276,12 @@ const s = StyleSheet.create({
   skillMeta: { fontFamily: dsFont.body, fontSize: dsSize.xs, color: ds.muted },
   skillScore: { fontFamily: dsFont.display, fontSize: dsSize.base, minWidth: 28, textAlign: 'right' },
   skillAdvice: { fontFamily: dsFont.body, fontSize: dsSize.xs, color: ds.muted, lineHeight: 17 },
+  skillCi: { fontFamily: dsFont.body, fontSize: dsSize.xs, color: ds.faint },
+  coachSource: { fontFamily: dsFont.body, fontSize: dsSize.xs, color: ds.skyLight },
+  errRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  errCount: { fontFamily: dsFont.bold, fontSize: dsSize.sm, color: ds.amberText },
+  abilityLabel: { flex: 1, fontFamily: dsFont.medium, fontSize: dsSize.sm, color: ds.inkSoft },
+  abilityScore: { fontFamily: dsFont.bold, fontSize: dsSize.sm, minWidth: 28, textAlign: 'right' },
   recent: { padding: 12, borderRadius: dsRadius.md, backgroundColor: ds.bg },
   recentHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   recentSkill: { fontFamily: dsFont.semibold, fontSize: dsSize.xs, color: ds.btn },

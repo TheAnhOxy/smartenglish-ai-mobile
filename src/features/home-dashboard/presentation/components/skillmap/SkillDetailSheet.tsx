@@ -10,7 +10,7 @@ import { Pressable } from '@/src/core/components/PressableCompat';
 import { dk } from '@/src/theme/themeMode';
 import { ds, dsFont } from '@/src/theme/ds';
 import { haptic } from '@/src/components/ds/feedback';
-import type { FeedbackItem } from '@/src/features/practice-feedback/data/practiceFeedbackApi';
+import type { FeedbackItem, TopError } from '@/src/features/practice-feedback/data/practiceFeedbackApi';
 import {
   CONFIDENCE_LABEL,
   SKILL_BAND_LABEL,
@@ -21,6 +21,7 @@ import {
   skillBand,
   skillHistory,
   skillInsight,
+  sourcesOf,
   trendOf,
   type HistoryPoint,
   type SkillKey,
@@ -183,11 +184,13 @@ interface Props {
   items: FeedbackItem[] | undefined;
   loading: boolean;
   vocab?: { totalWordsLearned: number; masteredWords: number };
+  /** Lỗi lặp lại theo mã chuẩn (backend đếm bằng SQL); có thì dùng thay cho đếm theo câu nhận xét. */
+  topErrors?: TopError[];
   onClose: () => void;
 }
 
 /** Chi tiết một kỹ năng (bottom sheet gần toàn màn hình). */
-export const SkillDetailSheet = ({ point, items, loading, vocab, onClose }: Props) => {
+export const SkillDetailSheet = ({ point, items, loading, vocab, topErrors, onClose }: Props) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [range, setRange] = useState<TimeRange>('all');
@@ -200,6 +203,11 @@ export const SkillDetailSheet = ({ point, items, loading, vocab, onClose }: Prop
   const stats = historyStats(shown);
   const dims = useMemo(() => dimensionAverages(items ?? [], point.key), [items, point.key]);
   const insight = useMemo(() => skillInsight(items ?? [], point.key), [items, point.key]);
+  const mistakes = useMemo(() => {
+    const structured = (topErrors ?? []).filter((e) => (sourcesOf(point.key) as string[]).includes(e.skill));
+    if (structured.length) return structured.slice(0, 3).map((e) => `${e.label_vi} (×${e.count})`);
+    return insight.mistakes.map((m) => (m.count > 1 ? `${m.text} (×${m.count})` : m.text));
+  }, [topErrors, point.key, insight.mistakes]);
   const conf = point.sessions >= 8 ? 'high' : point.sessions >= 3 ? 'medium' : 'low';
 
   const go = (route: string) => {
@@ -326,7 +334,7 @@ export const SkillDetailSheet = ({ point, items, loading, vocab, onClose }: Prop
           </View>
 
           {/* AI Insight */}
-          {insight.strengths.length || insight.mistakes.length || insight.advice.length ? (
+          {insight.strengths.length || mistakes.length || insight.advice.length ? (
             <View style={styles.section}>
               <View style={styles.insightHead}>
                 <Sparkles size={16} color={MAP.primary} />
@@ -335,12 +343,12 @@ export const SkillDetailSheet = ({ point, items, loading, vocab, onClose }: Prop
               {insight.strengths.length ? (
                 <InsightBlock icon={<CheckCircle2 size={15} color="#16A34A" />} title="Điểm mạnh" tint="#DCFCE7" items={insight.strengths} />
               ) : null}
-              {insight.mistakes.length ? (
+              {mistakes.length ? (
                 <InsightBlock
                   icon={<AlertTriangle size={15} color="#EA580C" />}
                   title="Lỗi thường gặp"
                   tint="#FFEDD5"
-                  items={insight.mistakes.map((m) => (m.count > 1 ? `${m.text} (×${m.count})` : m.text))}
+                  items={mistakes}
                 />
               ) : null}
               {insight.advice.length ? (

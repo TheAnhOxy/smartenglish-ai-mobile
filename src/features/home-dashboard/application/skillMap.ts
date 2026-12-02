@@ -127,6 +127,9 @@ export const filterByRange = (points: HistoryPoint[], range: TimeRange, now = Da
 // Bản đồ 6 kỹ năng
 // ---------------------------------------------------------------------------
 
+/** Mức của một nguồn: ưu tiên EWMA (buổi gần đây nặng ký hơn) do backend tính, nếu không có thì trung bình. */
+const levelOf = (it: SkillOverview): number | null => it.ewma_score ?? it.average_score;
+
 /** Trung bình có trọng số theo số buổi của các nguồn thuộc cùng một kỹ năng. */
 const combine = (items: SkillOverview[]): { score: number | null; sessions: number } => {
   let sum = 0;
@@ -134,11 +137,19 @@ const combine = (items: SkillOverview[]): { score: number | null; sessions: numb
   let sessions = 0;
   for (const it of items) {
     sessions += it.sessions;
-    if (it.average_score == null) continue;
-    sum += it.average_score * it.sessions;
+    const level = levelOf(it);
+    if (level == null) continue;
+    sum += level * it.sessions;
     weight += it.sessions;
   }
   return { score: weight > 0 ? Math.round(sum / weight) : null, sessions };
+};
+
+/** Xu hướng: dùng hồi quy của backend khi kỹ năng chỉ có một nguồn, nếu không thì so sánh các buổi gần nhất. */
+const trendFor = (items: SkillOverview[], history: HistoryPoint[]): Trend => {
+  const withTrend = items.filter((it) => it.trend_direction);
+  if (items.length === 1 && withTrend.length === 1) return withTrend[0].trend_direction ?? null;
+  return trendOf(historyStats(history).trend);
 };
 
 export const buildSkillMap = (
@@ -150,7 +161,7 @@ export const buildSkillMap = (
     const items = (overview ?? []).filter((o) => sourcesOf(key).includes(o.skill));
     const { score, sessions } = combine(items);
     const history = skillHistory(recent, key, 8);
-    const trend = trendOf(historyStats(history).trend);
+    const trend = trendFor(items, history);
     const spark = history.map((h) => h.score);
     if (key === 'vocabulary' && score === null && vocab && vocab.totalWordsLearned > 0) {
       return {

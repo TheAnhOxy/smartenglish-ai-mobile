@@ -33,6 +33,8 @@ import { CircularAccuracyRing } from '../components/CircularAccuracyRing';
 import { IpaSyllableBreakdownCard } from '../components/IpaSyllableBreakdownCard';
 import { AppColors } from '@/src/core/theme/colors';
 import { PracticeFeedbackCard } from '@/src/features/practice-feedback/presentation/components/PracticeFeedbackCard';
+import { AiMethodCard } from '@/src/features/ai-insight/presentation/AiMethodCard';
+import { speakingMethodView, type AiMethodView } from '@/src/features/ai-insight/data/aiMethod';
 import {
   extractAndEvaluateSyllables,
   evaluatePronunciationApi,
@@ -69,6 +71,7 @@ export const SpeakingFeedbackScreen = () => {
   const [intonation, setIntonation] = useState<number>(num(params.intonation));
   const [fluency, setFluency] = useState<number>(num(params.fluency));
   const [heardText, setHeardText] = useState<string>(params.heard || '');
+  const [methodView, setMethodView] = useState<AiMethodView | null>(null);
   const [phonemeErrors, setPhonemeErrors] = useState<unknown>(() => {
     try {
       return params.phonemes ? JSON.parse(params.phonemes) : [];
@@ -218,6 +221,7 @@ export const SpeakingFeedbackScreen = () => {
             setFluency(res.fluencyScore);
             setPhonemeErrors(res.phonemeErrors);
             setHeardText(res.transcribedText || '');
+            setMethodView(speakingMethodView(res));
           }).catch((err: unknown) => {
             setNoticeMessage(err instanceof Error ? err.message : 'AI chưa chấm được phát âm. Hãy thử lại.');
           });
@@ -302,6 +306,7 @@ export const SpeakingFeedbackScreen = () => {
           setFluency(res.fluencyScore);
           setPhonemeErrors(res.phonemeErrors);
           setHeardText(res.transcribedText || '');
+          setMethodView(speakingMethodView(res));
         } catch (err) {
           setNoticeMessage(err instanceof Error ? err.message : 'AI chưa chấm được phát âm. Hãy thử lại.');
         }
@@ -520,6 +525,8 @@ export const SpeakingFeedbackScreen = () => {
             </View>
           </View>
         </View>
+
+        <AiMethodCard view={methodView} style={{ marginHorizontal: 20, marginTop: 8 }} />
 
         <PracticeFeedbackCard
           style={{ marginHorizontal: 20, marginTop: 8 }}

@@ -72,8 +72,20 @@ export function ExamResultScreen() {
     const lines = wrong.slice(0, 15).map(
       (q, i) => `${i + 1}. [${q.partLabel || q.part}] ${String(q.questionText || '').slice(0, 220)} | chọn: ${q.selectedAnswer} | đúng: ${q.correctAnswer}`,
     );
+    // Kết quả từng câu: backend phân loại kỹ năng con và cập nhật năng lực (Elo/Rasch) cho Nghe/Đọc
+    const items =
+      skill === 'LISTENING' || skill === 'READING'
+        ? questions.slice(0, 250).map((q) => ({
+            itemId: String(q.id),
+            part: q.part || null,
+            question: String(q.questionText || '').slice(0, 500),
+            correct: q.selectedAnswer ? q.selectedAnswer === q.correctAnswer : null,
+            cefrLevel: result.cefrLevel || null,
+          }))
+        : undefined;
     return {
       skill,
+      items,
       title: result.title || 'Bài luyện đề',
       score: result.scorePercentage ?? null,
       cefrLevel: result.cefrLevel || null,
