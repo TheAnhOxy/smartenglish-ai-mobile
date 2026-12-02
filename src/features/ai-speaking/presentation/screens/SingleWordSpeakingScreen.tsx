@@ -56,6 +56,8 @@ import { CircularAccuracyRing } from '../components/CircularAccuracyRing';
 import { IpaSyllableBreakdownCard } from '../components/IpaSyllableBreakdownCard';
 import { MouthShapeGuideModal } from './MouthShapeGuideModal';
 import { PracticeFeedbackCard } from '@/src/features/practice-feedback/presentation/components/PracticeFeedbackCard';
+import { AiMethodCard } from '@/src/features/ai-insight/presentation/AiMethodCard';
+import { speakingMethodView } from '@/src/features/ai-insight/data/aiMethod';
 
 export const SingleWordSpeakingScreen = () => {
   const router = useRouter();
@@ -539,6 +541,8 @@ export const SingleWordSpeakingScreen = () => {
                 ))}
               </View>
             )}
+
+            <AiMethodCard view={speakingMethodView(assessment)} />
 
             {/* Audio Playback Buttons */}
             <View style={s.playbackRow}>

@@ -16,6 +16,11 @@ const TYPE_LABEL: Record<WritingError['type'], string> = {
   grammar: 'Ngữ pháp',
   word_choice: 'Dùng từ',
 };
+const SOURCE_LABEL: Record<NonNullable<WritingError['source']>, string> = {
+  both: 'Luật + AI cùng phát hiện',
+  llm: 'AI phát hiện',
+  rule: 'Luật ngữ pháp phát hiện',
+};
 const SCORE_LABEL: [keyof WritingResult['scoring_detail'], string][] = [
   ['task_achievement', 'Nội dung'],
   ['coherence_cohesion', 'Mạch lạc'],
@@ -203,6 +208,11 @@ export const WritingAnalysisScreen = () => {
                 <Text style={s.suggest}>{e.suggestion}</Text>
               </Text>
               {e.explanation_vi ? <Text style={s.muted}>{e.explanation_vi}</Text> : null}
+              {e.category_vi || e.source ? (
+                <Text style={s.meta}>
+                  {[e.category_vi, e.error_code, e.source ? SOURCE_LABEL[e.source] : null].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
             </View>
           );
         })}
@@ -213,11 +223,11 @@ export const WritingAnalysisScreen = () => {
             title: 'Luyện viết với AI',
             // Band IELTS 0–9 quy về thang 100
             score: Math.round((result.overall_band / 9) * 100),
-            sourceId: `writing-${text.length}-${result.overall_band}-${errors.length}`,
+            sourceId: result.analysis_id ?? `writing-${text.length}-${result.overall_band}-${errors.length}`,
             details: [
               `Bài viết (${text.split(/\s+/).filter(Boolean).length} từ), band ${result.overall_band}: nội dung ${result.scoring_detail.task_achievement}, mạch lạc ${result.scoring_detail.coherence_cohesion}, từ vựng ${result.scoring_detail.lexical_resource}, ngữ pháp ${result.scoring_detail.grammatical_range}.`,
               `Nhận xét chấm bài: ${result.summary_vi}`,
-              ...errors.slice(0, 12).map((e, i) => `${i + 1}. [${e.type}] "${e.original}" → "${e.suggestion}"`),
+              ...errors.slice(0, 12).map((e, i) => `${i + 1}. [${e.error_code || e.type}] "${e.original}" → "${e.suggestion}"`),
               `Bài viết: ${text.slice(0, 2500)}`,
             ].join('\n'),
           }}
@@ -279,6 +289,7 @@ const s = StyleSheet.create({
   strike: { textDecorationLine: 'line-through', color: colors.danger },
   suggest: { fontWeight: '700', color: colors.success },
   muted: { fontSize: 13, color: colors.textSoft, lineHeight: 19 },
+  meta: { fontSize: 12, color: colors.textFaint },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg },
   primaryBtn: { flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16 },
   primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
