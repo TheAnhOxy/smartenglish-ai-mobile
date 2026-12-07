@@ -302,9 +302,20 @@ export const ChatConversationsScreen = () => {
    * Retry sending last failed message
    */
   const handleRetry = () => {
-    if (!lastFailedMessage) return;
-    // Remove last error message from list
-    setMessages((prev) => prev.filter((m) => !m.isError));
+    if (!lastFailedMessage || sending.current) return;
+    // Bỏ thẻ lỗi và tin nhắn gửi hỏng trước đó — handleSend sẽ thêm lại đúng 1 tin (không bị nhân đôi)
+    setMessages((prev) => {
+      const withoutErrors = prev.filter((m) => !m.isError);
+      let lastFailedIdx = -1;
+      for (let i = withoutErrors.length - 1; i >= 0; i--) {
+        const m = withoutErrors[i];
+        if (m.role === 'user' && m.excludeHistory && m.content === lastFailedMessage) {
+          lastFailedIdx = i;
+          break;
+        }
+      }
+      return lastFailedIdx >= 0 ? withoutErrors.filter((_, i) => i !== lastFailedIdx) : withoutErrors;
+    });
     handleSend(lastFailedMessage);
   };
 
