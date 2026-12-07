@@ -181,6 +181,7 @@ export default function StudentTabsLayout() {
       <Tabs.Screen name="practice/writing/compare" options={hideOptions} />
       <Tabs.Screen name="practice/chatbot/index" options={hideOptions} />
       <Tabs.Screen name="practice/chatbot/[conversationId]" options={hideOptions} />
+      <Tabs.Screen name="practice/game/shooter" options={hideOptions} />
       <Tabs.Screen name="practice/quiz/index" options={hideOptions} />
       <Tabs.Screen name="practice/quiz/play" options={hideOptions} />
       <Tabs.Screen name="practice/quiz/result" options={hideOptions} />

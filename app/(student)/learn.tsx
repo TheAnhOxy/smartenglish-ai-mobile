@@ -2,16 +2,17 @@ import React, { useState, useEffect, memo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Compass, Dumbbell, Layers, Zap } from 'lucide-react-native';
+import { Compass, Dumbbell, Gem, Layers, Zap } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { LearningPathScreen } from '@/src/features/learning-path/presentation/screens/LearningPathScreen';
 import { DecksScreen } from '@/src/features/flashcard-srs/presentation/screens/DecksScreen';
 import { SkillPracticeScreen } from '@/src/features/ai-practice/presentation/screens/SkillPracticeScreen';
 import { ExamCatalogScreen } from '@/src/features/quiz-exam/presentation/screens/ExamCatalogScreen';
+import { WordGameHubScreen } from '@/src/features/word-game/presentation/screens/WordGameHubScreen';
 import { colors } from '@/src/theme';
 
-type SegmentKey = 'path' | 'decks' | 'skills' | 'quiz';
+type SegmentKey = 'path' | 'decks' | 'skills' | 'quiz' | 'game';
 
 interface TabItem {
   key: SegmentKey;
@@ -24,6 +25,7 @@ const TABS: TabItem[] = [
   { key: 'decks', label: 'Bộ Thẻ', icon: Layers },
   { key: 'skills', label: 'Kỹ năng', icon: Dumbbell },
   { key: 'quiz', label: 'Luyện đề', icon: Zap },
+  { key: 'game', label: 'Trò chơi', icon: Gem },
 ];
 
 const MemoizedLearningPathScreen = memo(LearningPathScreen);
@@ -32,8 +34,9 @@ const MemoizedSkillPracticeScreen = memo(SkillPracticeScreen);
 
 /** `tab=speaking` (đường dẫn cũ) mở mục Kỹ năng. */
 const segmentOf = (tab?: string): SegmentKey | null =>
-  tab === 'speaking' ? 'skills' : tab === 'quiz' || tab === 'decks' || tab === 'skills' || tab === 'path' ? tab : null;
+  tab === 'speaking' ? 'skills' : tab === 'quiz' || tab === 'decks' || tab === 'skills' || tab === 'path' || tab === 'game' ? tab : null;
 const MemoizedExamCatalogScreen = memo(ExamCatalogScreen);
+const MemoizedWordGameHubScreen = memo(WordGameHubScreen);
 
 export default function LearnTabContainer() {
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -48,6 +51,7 @@ export default function LearnTabContainer() {
     decks: initialKey === 'decks',
     skills: initialKey === 'skills',
     quiz: initialKey === 'quiz',
+    game: initialKey === 'game',
   }));
 
   useEffect(() => {
@@ -141,6 +145,11 @@ export default function LearnTabContainer() {
         {visitedTabs.quiz && (
           <View style={[styles.tabPane, activeSegment === 'quiz' ? styles.tabPaneActive : styles.tabPaneHidden]}>
             <MemoizedExamCatalogScreen />
+          </View>
+        )}
+        {visitedTabs.game && (
+          <View style={[styles.tabPane, activeSegment === 'game' ? styles.tabPaneActive : styles.tabPaneHidden]}>
+            <MemoizedWordGameHubScreen />
           </View>
         )}
       </Animated.View>
