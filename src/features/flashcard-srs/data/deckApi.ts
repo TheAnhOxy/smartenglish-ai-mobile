@@ -363,7 +363,7 @@ export interface StudyQueueDTO {
  * Hàng đợi ôn tập hôm nay của người học: thẻ đến hạn trước, rồi thẻ mới.
  * Không truyền deckId = thẻ đến hạn của mọi bộ thẻ.
  */
-export const fetchStudyQueueApi = async (deckId?: number | string, newLimit = 20): Promise<StudyQueueDTO> => {
+export const fetchStudyQueueApi = async (deckId?: number | string, newLimit = 1000): Promise<StudyQueueDTO> => {
   const params = new URLSearchParams();
   if (deckId != null && deckId !== '') params.set('deckId', String(deckId));
   params.set('newLimit', String(newLimit));
