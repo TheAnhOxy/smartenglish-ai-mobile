@@ -123,7 +123,7 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
           srsDeckId = findSystemDeckIdForTopic(deckName, systemDecks);
         }
         if (srsDeckId !== null) {
-          const queue = await fetchStudyQueueApi(srsDeckId, 20);
+          const queue = await fetchStudyQueueApi(srsDeckId, 1000);
           setTopicTitle(mode === 'due' ? 'Ôn tập hôm nay' : deckName || queue.deckName || 'Ôn Tập Từ Vựng');
           setNextDueDate(queue.nextDueDate ?? null);
           setIsSrsSession(true);
