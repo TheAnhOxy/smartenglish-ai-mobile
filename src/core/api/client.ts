@@ -10,7 +10,7 @@ import {
   clearAuthTokens,
 } from '../storage/tokenStorage';
 
-const getGatewayUrl = () => {
+export const getGatewayUrl = () => {
   const rawEnv = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_GATEWAY_URL;
   const envUrl = rawEnv ? rawEnv.trim() : '';
 

@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import {
   Volume2,
   CheckCircle2,
@@ -43,7 +43,7 @@ import Animated, {
   runOnJS,
 } from 'react-native-reanimated';
 import * as Speech from 'expo-speech';
-import { speakText, stopSpeech } from '@/src/core/services/speechService';
+import { speakWord, stopSpeech } from '@/src/core/services/speechService';
 import { useAuthStore } from '@/src/core/flows/authStore';
 import { exploreWordsApi } from '../../data/vocabularyApi';
 import { fetchDeckByIdApi, fetchStudyQueueApi, fetchSystemDecksApi, submitSrsReviewApi } from '../../data/deckApi';
@@ -62,6 +62,7 @@ import { decksKeys } from '../../application/useFlashcardSrs';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const SWIPE_THRESHOLD = 90;
+const FLIP_MS = 320;
 
 export type { StudyCard };
 
@@ -86,7 +87,6 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [studyQueue, setStudyQueue] = useState<StudyCard[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -227,10 +227,27 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
 
   const currentCard = studyQueue[currentIndex];
 
-  const playAudio = (wordToSpeak: string) => {
+  // Đang học dở (còn thẻ chưa xong): hỏi lại trước khi rời màn hình — cả nút quay lại lẫn nút Back Android
+  const [exitConfirmed, setExitConfirmed] = useState(false);
+  const inProgress = !loading && !error && Boolean(currentCard);
+  usePreventRemove(inProgress && !exitConfirmed, ({ repeat }) => {
+    Alert.alert('Thoát phiên ôn tập?', 'Bạn đang học dở. Các thẻ đã đánh giá vẫn được lưu.', [
+      { text: 'Học tiếp', style: 'cancel' },
+      {
+        text: 'Thoát',
+        style: 'destructive',
+        onPress: () => {
+          setExitConfirmed(true);
+          repeat();
+        },
+      },
+    ]);
+  });
+
+  const playAudio = (wordToSpeak: string, audioUrl?: string) => {
     try {
       setIsPlayingAudio(true);
-      void speakText(wordToSpeak, {
+      void speakWord(wordToSpeak, audioUrl, {
         language: 'en-US',
         pitch: 1.0,
         rate: 0.88,
@@ -246,7 +263,7 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
   const handleSpeakerPress = () => {
     if (!currentCard) return;
     isSpeakerPressed.current = true;
-    playAudio(currentCard.word);
+    playAudio(currentCard.word, currentCard.audioUrl);
     setTimeout(() => {
       isSpeakerPressed.current = false;
     }, 600);
@@ -268,42 +285,43 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
       Speech.stop();
     } catch (_) {}
 
+    // Khoá ngắn để một cú chạm không chấm luôn thẻ kế tiếp
     isSubmittingRef.current = true;
-    setIsSubmittingReview(true);
-
-    try {
-      if (card.cardId) {
-        await submitSrsReviewApi({
-          cardId: card.cardId,
-          rating,
-        });
-      }
-
-      // Backend confirmed! Now reset card transforms and advance to next card
-      feedback.rate(rating >= 2);
-      translateX.value = 0;
-      translateY.value = 0;
-      flipRotation.value = 0;
-      setIsFlipped(false);
-      if (isSrsSession) {
-        setStudyQueue((q) => requeueAfterRating(q, currentIndex, rating));
-        void queryClient.invalidateQueries({ queryKey: decksKeys.dueCards() });
-      }
-      setCurrentIndex((prev) => prev + 1);
-    } catch (err: any) {
-      console.warn('SRS review failed:', err);
-      const errMsg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Không thể gửi kết quả ôn tập. Vui lòng kiểm tra kết nối mạng và thử lại.';
-      feedback.wrong();
-      Alert.alert('Lỗi gửi đánh giá SRS', errMsg);
-      // Restore card to center so user can retry
-      translateX.value = withSpring(0, { damping: 12, stiffness: 150 });
-      translateY.value = withSpring(0, { damping: 12, stiffness: 150 });
-    } finally {
+    setTimeout(() => {
       isSubmittingRef.current = false;
-      setIsSubmittingReview(false);
+    }, 250);
+
+    // Chuyển thẻ ngay; lưu SRS chạy nền (không bắt người học chờ mạng)
+    feedback.rate(rating >= 2);
+    translateX.value = 0;
+    translateY.value = 0;
+    flipRotation.value = 0;
+    setIsFlipped(false);
+    if (isSrsSession) {
+      setStudyQueue((q) => requeueAfterRating(q, currentIndex, rating));
+    }
+    setCurrentIndex((prev) => prev + 1);
+
+    if (card.cardId) void saveReviewInBackground(card.cardId, card.word, rating);
+  };
+
+  const saveReviewInBackground = async (cardId: number, word: string, rating: number) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await submitSrsReviewApi({ cardId, rating });
+        void queryClient.invalidateQueries({ queryKey: decksKeys.dueCards() });
+        return;
+      } catch (err) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 1500));
+          continue;
+        }
+        console.warn('SRS review failed:', err);
+        Alert.alert(
+          'Chưa lưu được kết quả',
+          `Không gửi được đánh giá cho từ "${word}". Kiểm tra kết nối mạng, thẻ này sẽ xuất hiện lại ở lượt ôn sau.`,
+        );
+      }
     }
   };
 
@@ -348,11 +366,12 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
 
   const toggleFlip = () => {
     feedback.flip();
+    // Lật thẳng 180° (timing, không spring — spring vượt quá đà làm thẻ "lắc")
     if (isFlipped) {
-      flipRotation.value = withSpring(0, { damping: 14, stiffness: 160 });
+      flipRotation.value = withTiming(0, { duration: FLIP_MS });
       setIsFlipped(false);
     } else {
-      flipRotation.value = withSpring(180, { damping: 14, stiffness: 160 });
+      flipRotation.value = withTiming(180, { duration: FLIP_MS });
       setIsFlipped(true);
     }
   };
@@ -369,19 +388,22 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
     };
   });
 
+  // perspective cho hiệu ứng lật 3D đúng; opacity đổi ở 90° vì backfaceVisibility không ổn định trên Android
   const frontAnimatedStyle = useAnimatedStyle(() => {
     const rotateY = interpolate(flipRotation.value, [0, 180], [0, 180]);
     return {
-      transform: [{ rotateY: `${rotateY}deg` }],
+      transform: [{ perspective: 1200 }, { rotateY: `${rotateY}deg` }],
       backfaceVisibility: 'hidden',
+      opacity: flipRotation.value < 90 ? 1 : 0,
     };
   });
 
   const backAnimatedStyle = useAnimatedStyle(() => {
     const rotateY = interpolate(flipRotation.value, [0, 180], [180, 360]);
     return {
-      transform: [{ rotateY: `${rotateY}deg` }],
+      transform: [{ perspective: 1200 }, { rotateY: `${rotateY}deg` }],
       backfaceVisibility: 'hidden',
+      opacity: flipRotation.value >= 90 ? 1 : 0,
     };
   });
 
@@ -703,13 +725,13 @@ export const StudyDeckScreen = ({ mode }: { mode?: 'due' } = {}) => {
       {/* Rating Buttons */}
       <View style={styles.ratingSection}>
         <Text style={styles.ratingSectionTitle}>
-          {isSubmittingReview ? 'Đang lưu kết quả SRS...' : 'Mức độ nhớ từ này'}
+          Mức độ nhớ từ này
         </Text>
         <View style={styles.ratingRow}>
-          <RateButton label="Chưa thuộc" sub={isSrsSession ? ratingHint(currentCard, 0) : ''} bg={xmas ? '#DC2626' : ds.red} edge={xmas ? '#7F1D1D' : ds.redEdge} glow={xmas ? '#FCA5A5' : undefined} disabled={isSubmittingReview} onPress={() => advanceCardRef.current(0)} />
-          <RateButton label="Khó" sub={isSrsSession ? ratingHint(currentCard, 1) : ''} bg={xmas ? '#F59E0B' : ds.amber} edge={xmas ? '#92400E' : ds.amberDeep} fg={xmas ? '#1C1208' : ds.ink} glow={xmas ? '#FDE68A' : undefined} disabled={isSubmittingReview} onPress={() => advanceCardRef.current(1)} />
-          <RateButton label="Thuộc" sub={isSrsSession ? ratingHint(currentCard, 2) : ''} bg={xmas ? '#0284C7' : ds.btn} edge={xmas ? '#0C4A6E' : ds.btnEdge} glow={xmas ? '#67E8F9' : undefined} disabled={isSubmittingReview} onPress={() => advanceCardRef.current(2)} />
-          <RateButton label="Dễ" sub={isSrsSession ? ratingHint(currentCard, 3) : ''} bg={xmas ? '#15803D' : ds.green} edge={xmas ? '#14532D' : ds.greenEdge} glow={xmas ? '#86EFAC' : undefined} disabled={isSubmittingReview} onPress={() => advanceCardRef.current(3)} />
+          <RateButton label="Chưa thuộc" sub={isSrsSession ? ratingHint(currentCard, 0) : ''} bg={xmas ? '#DC2626' : ds.red} edge={xmas ? '#7F1D1D' : ds.redEdge} glow={xmas ? '#FCA5A5' : undefined} onPress={() => advanceCardRef.current(0)} />
+          <RateButton label="Khó" sub={isSrsSession ? ratingHint(currentCard, 1) : ''} bg={xmas ? '#F59E0B' : ds.amber} edge={xmas ? '#92400E' : ds.amberDeep} fg={xmas ? '#1C1208' : ds.ink} glow={xmas ? '#FDE68A' : undefined} onPress={() => advanceCardRef.current(1)} />
+          <RateButton label="Thuộc" sub={isSrsSession ? ratingHint(currentCard, 2) : ''} bg={xmas ? '#0284C7' : ds.btn} edge={xmas ? '#0C4A6E' : ds.btnEdge} glow={xmas ? '#67E8F9' : undefined} onPress={() => advanceCardRef.current(2)} />
+          <RateButton label="Dễ" sub={isSrsSession ? ratingHint(currentCard, 3) : ''} bg={xmas ? '#15803D' : ds.green} edge={xmas ? '#14532D' : ds.greenEdge} glow={xmas ? '#86EFAC' : undefined} onPress={() => advanceCardRef.current(3)} />
         </View>
       </View>
     </View>
