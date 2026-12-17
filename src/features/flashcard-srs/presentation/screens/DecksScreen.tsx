@@ -13,7 +13,7 @@ import {
   Alert,
   RefreshControl,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
@@ -169,7 +169,10 @@ const FlashcardDeckCard: React.FC<DeckCardItemProps> = ({
   const IconComponent = getDeckIconComp(deck.name);
 
   return (
-    <View style={styles.cardStackWrapper}>
+    <Animated.View
+      entering={FadeInDown.delay(Math.min(index, 9) * 55).duration(320)}
+      style={styles.cardStackWrapper}
+    >
       {/* Lớp thẻ bài phụ phía sau tạo hiệu ứng xếp chồng 3D (Card Stack Illusion) */}
       <View
         style={[
@@ -251,9 +254,13 @@ const FlashcardDeckCard: React.FC<DeckCardItemProps> = ({
           )}
         </View>
       </AnimatedPressable>
-    </View>
+    </Animated.View>
   );
 };
+
+// Giữ danh sách giữa các lần mở màn (stale-while-revalidate trong phiên)
+let cachedSystemDecks: DeckItemDTO[] | null = null;
+let cachedMyDecks: { userId: string; decks: DeckItemDTO[] } | null = null;
 
 /** `embedded`: nằm trong tab Lộ trình → không nút quay lại, không cộng vùng an toàn lần nữa. */
 export const DecksScreen = ({ embedded = false }: { embedded?: boolean }) => {
@@ -263,10 +270,14 @@ export const DecksScreen = ({ embedded = false }: { embedded?: boolean }) => {
   const { currentUser } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState<'SYSTEM' | 'MY_DECKS'>('SYSTEM');
-  const [systemDecks, setSystemDecks] = useState<DeckItemDTO[]>([]);
-  const [myDecks, setMyDecks] = useState<DeckItemDTO[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // Có bản đã tải lần trước → hiện ngay, tải lại ngầm phía sau
+  const [systemDecks, setSystemDecks] = useState<DeckItemDTO[]>(() => cachedSystemDecks ?? []);
+  const myCache = cachedMyDecks && currentUser && cachedMyDecks.userId === String(currentUser.id) ? cachedMyDecks.decks : null;
+  const [myDecks, setMyDecks] = useState<DeckItemDTO[]>(() => myCache ?? []);
+  const [systemLoading, setSystemLoading] = useState(cachedSystemDecks == null);
+  const [mineLoading, setMineLoading] = useState(myCache == null);
+  const [systemError, setSystemError] = useState<string | null>(null);
+  const [mineError, setMineError] = useState<string | null>(null);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newDeckName, setNewDeckName] = useState('');
@@ -277,47 +288,65 @@ export const DecksScreen = ({ embedded = false }: { embedded?: boolean }) => {
 
   const [refreshing, setRefreshing] = useState(false);
 
-  /** silent: tải lại ngầm (quay lại màn, kéo để làm mới) mà không thay danh sách bằng vòng quay. */
+  /**
+   * Hai tab tải độc lập: tab nào có dữ liệu trước thì hiện trước, không chờ nhau.
+   * silent: tải lại ngầm (quay lại màn, kéo để làm mới) mà không thay danh sách bằng vòng quay.
+   */
   const loadData = async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      // Khách vãng lai: chỉ tải bộ thẻ hệ thống (công khai); "Của tôi" cần đăng nhập
-      const [sysRes, mineRes, topicsRes] = await Promise.allSettled([
-        fetchSystemDecksApi(),
-        currentUser ? fetchMyDecksApi() : Promise.resolve([] as DeckItemDTO[]),
-        getTopicsApi(),
-      ]);
-      if (sysRes.status === 'rejected' && topicsRes.status === 'rejected') {
-        throw topicsRes.reason;
-      }
-      const sys = sysRes.status === 'fulfilled' ? sysRes.value : [];
-      const mine = mineRes.status === 'fulfilled' ? mineRes.value : [];
-      const contentTopics = topicsRes.status === 'fulfilled' ? topicsRes.value : [];
+    const errMsg = (e: unknown) => {
+      const err = e as { response?: { data?: { message?: string } }; message?: string };
+      return err?.response?.data?.message || err?.message || 'Không thể tải danh sách bộ thẻ. Vui lòng thử lại.';
+    };
 
-      if (contentTopics && contentTopics.length > 0) {
-        const mappedSystemTopics: DeckItemDTO[] = contentTopics.map((t) => ({
-          id: t.id,
-          name: t.name,
-          description: t.description || `Bộ từ vựng chủ đề ${t.name}`,
-          source: 'SYSTEM_TOPIC',
-          cardCount: t.wordCount !== undefined ? t.wordCount : 0,
-          studyMode: 'srs',
-          targetExam: t.difficultyLevel || 'B1',
-          isPremium: Boolean(t.isPremium),
-        }));
-        setSystemDecks(mappedSystemTopics);
-      } else {
-        setSystemDecks(sys);
+    const loadSystem = async () => {
+      if (!silent && cachedSystemDecks == null) setSystemLoading(true);
+      setSystemError(null);
+      try {
+        // Ưu tiên chủ đề từ content-service; lỗi/rỗng thì dùng bộ thẻ hệ thống của learning-service
+        const topics = await getTopicsApi().catch(() => [] as Awaited<ReturnType<typeof getTopicsApi>>);
+        const list: DeckItemDTO[] = topics.length
+          ? topics.map((t) => ({
+              id: t.id,
+              name: t.name,
+              description: t.description || `Bộ từ vựng chủ đề ${t.name}`,
+              source: 'SYSTEM_TOPIC',
+              cardCount: t.wordCount !== undefined ? t.wordCount : 0,
+              studyMode: 'srs',
+              targetExam: t.difficultyLevel || 'B1',
+              isPremium: Boolean(t.isPremium),
+            }))
+          : await fetchSystemDecksApi();
+        cachedSystemDecks = list;
+        setSystemDecks(list);
+      } catch (e) {
+        console.warn('Error loading system decks:', e);
+        if (cachedSystemDecks == null) setSystemError(errMsg(e));
+      } finally {
+        setSystemLoading(false);
       }
+    };
 
-      setMyDecks(mine);
-    } catch (e: any) {
-      console.warn('Error loading decks:', e);
-      setError(e?.response?.data?.message || e?.message || 'Không thể tải danh sách bộ thẻ. Vui lòng thử lại.');
-    } finally {
-      setLoading(false);
-    }
+    const loadMine = async () => {
+      // Khách vãng lai: "Của tôi" cần đăng nhập
+      if (!currentUser) {
+        setMineLoading(false);
+        return;
+      }
+      if (!silent && myCache == null) setMineLoading(true);
+      setMineError(null);
+      try {
+        const mine = await fetchMyDecksApi();
+        cachedMyDecks = { userId: String(currentUser.id), decks: mine };
+        setMyDecks(mine);
+      } catch (e) {
+        console.warn('Error loading my decks:', e);
+        if (myCache == null) setMineError(errMsg(e));
+      } finally {
+        setMineLoading(false);
+      }
+    };
+
+    await Promise.all([loadSystem(), loadMine()]);
   };
 
   useEffect(() => {
@@ -366,6 +395,8 @@ export const DecksScreen = ({ embedded = false }: { embedded?: boolean }) => {
     [systemDecks, learnerLevel],
   );
   const currentList = activeTab === 'SYSTEM' ? sortedSystemDecks : myDecks;
+  const loading = activeTab === 'SYSTEM' ? systemLoading : mineLoading;
+  const error = activeTab === 'SYSTEM' ? systemError : mineError;
 
   const handleOpenStudy = (deck: DeckItemDTO) => {
     if (deck.isPremium && !isUserPremium) {

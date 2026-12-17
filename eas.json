@@ -1,0 +1,30 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://3-106-241-73.sslip.io",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1010786013752-ans58nt3rqesc9r5icv0m828f4ifi1ii.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "1010786013752-3gfea8tf36uci0kbhljv2ml3ebtnn7cb.apps.googleusercontent.com",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://3-106-241-73.sslip.io",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1010786013752-ans58nt3rqesc9r5icv0m828f4ifi1ii.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "1010786013752-3gfea8tf36uci0kbhljv2ml3ebtnn7cb.apps.googleusercontent.com"
+      }
+    }
+  }
+}

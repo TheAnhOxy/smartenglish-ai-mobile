@@ -16,7 +16,8 @@ export const WritingCompareScreen = () => {
   const finish = () => {
     setText('');
     setResult(null);
-    router.replace('/(student)/home' as never);
+    // Quay về màn chọn dạng bài (đóng editor/chấm/so sánh), không nhảy ra Home
+    router.dismissTo('/(student)/practice/writing' as never);
   };
 
   return (
